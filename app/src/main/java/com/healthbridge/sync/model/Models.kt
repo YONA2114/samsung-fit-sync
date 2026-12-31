@@ -118,11 +118,12 @@ data class SyncLogEntry(
 enum class LogLevel { INFO, SUCCESS, WARNING, ERROR }
 
 data class AppSettings(
-    val monitorEnabled: Boolean = false,
-    val monitorIntervalHours: Long = 12L,
-    val staleThresholdHours: Long = 24L,
+    val monitorEnabled: Boolean = true,
+    val monitorIntervalHours: Long = 1L,
+    val staleThresholdHours: Long = 12L,
     val skipExistingOverlap: Boolean = true,
-    val lastBackgroundCheckMs: Long = 0L
+    val lastBackgroundCheckMs: Long = 0L,
+    val lastAlertNotificationMs: Long = 0L
 )
 
 // Pure-Kotlin parsed DTOs (no Android/Health Connect dependencies so unit tests run directly on JVM)

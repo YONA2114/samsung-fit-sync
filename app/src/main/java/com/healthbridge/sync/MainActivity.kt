@@ -68,6 +68,31 @@ class MainActivity : ComponentActivity() {
                     onRequestHistoryPermission = {
                         permissionLauncher.launch(setOf(AppConstants.HISTORY_PERMISSION))
                     },
+                    onRequestBackgroundPermission = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            val granted = ContextCompat.checkSelfPermission(
+                                this,
+                                Manifest.permission.POST_NOTIFICATIONS
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (!granted) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        }
+                        permissionLauncher.launch(setOf(AppConstants.BACKGROUND_READ_PERMISSION))
+                    },
+                    onOpenBatterySettings = { viewModel.healthConnect.openBatteryOptimizationSettings() },
+                    onTestCheckNow = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            val granted = ContextCompat.checkSelfPermission(
+                                this,
+                                Manifest.permission.POST_NOTIFICATIONS
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (!granted) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        }
+                        viewModel.runCheckNow()
+                    },
                     onOpenHealthConnectSettings = { viewModel.healthConnect.openHealthConnectSettings() },
                     onOpenHealthConnectStore = { viewModel.healthConnect.openPlayStoreForHealthConnect() },
                     onOpenApp = { pkg -> viewModel.healthConnect.openAppOrStore(pkg) },
@@ -102,6 +127,7 @@ class MainActivity : ComponentActivity() {
                         viewModel.setBackgroundMonitoring(enabled)
                     },
                     onSelectMonitorInterval = { viewModel.setMonitorInterval(it) },
+                    onSelectStaleThreshold = { viewModel.setStaleThreshold(it) },
                     onExportCsv = { saveCsvLauncher.launch("healthbridge_${state.selectedRange.name.lowercase()}.csv") },
                     onExportJson = { saveJsonLauncher.launch("healthbridge_${state.selectedRange.name.lowercase()}.json") },
                     onClearLogs = { viewModel.clearLogs() },

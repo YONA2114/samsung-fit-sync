@@ -14,11 +14,12 @@ class SyncStore(context: Context) {
     private val lock = Any()
 
     fun loadSettings(): AppSettings = AppSettings(
-        monitorEnabled = prefs.getBoolean("monitor_enabled", false),
-        monitorIntervalHours = prefs.getLong("monitor_interval_hours", 12L),
-        staleThresholdHours = prefs.getLong("stale_threshold_hours", 24L),
+        monitorEnabled = prefs.getBoolean("monitor_enabled", true),
+        monitorIntervalHours = prefs.getLong("monitor_interval_hours", 1L),
+        staleThresholdHours = prefs.getLong("stale_threshold_hours", 12L),
         skipExistingOverlap = prefs.getBoolean("skip_existing_overlap", true),
-        lastBackgroundCheckMs = prefs.getLong("last_background_check_ms", 0L)
+        lastBackgroundCheckMs = prefs.getLong("last_background_check_ms", 0L),
+        lastAlertNotificationMs = prefs.getLong("last_alert_notification_ms", 0L)
     )
 
     fun saveSettings(settings: AppSettings) {
@@ -28,11 +29,16 @@ class SyncStore(context: Context) {
             .putLong("stale_threshold_hours", settings.staleThresholdHours)
             .putBoolean("skip_existing_overlap", settings.skipExistingOverlap)
             .putLong("last_background_check_ms", settings.lastBackgroundCheckMs)
+            .putLong("last_alert_notification_ms", settings.lastAlertNotificationMs)
             .apply()
     }
 
     fun updateLastBackgroundCheck(epochMs: Long) {
         prefs.edit().putLong("last_background_check_ms", epochMs).apply()
+    }
+
+    fun updateLastAlertNotification(epochMs: Long) {
+        prefs.edit().putLong("last_alert_notification_ms", epochMs).apply()
     }
 
     fun loadLogs(): List<SyncLogEntry> = synchronized(lock) {

@@ -19,6 +19,11 @@ object AppConstants {
     const val SYNC_ALERT_CHANNEL_ID = "sync_health_alerts"
     const val SYNC_ALERT_NOTIFICATION_ID = 4102
     const val SYNC_WORK_NAME = "healthbridge_periodic_sync_check"
+    const val SYNC_RUN_NOW_WORK_NAME = "healthbridge_sync_check_now"
+    const val ALERT_COOLDOWN_MS = 4 * 60 * 60 * 1000L
+
+    val MONITOR_INTERVAL_OPTIONS = listOf(1L, 3L, 6L, 12L, 24L)
+    val STALE_THRESHOLD_OPTIONS = listOf(6L, 12L, 24L)
 
     const val MAX_BATCH_SIZE = 250
     const val STEP_OVERLAP_THRESHOLD_PCT = 15
@@ -46,6 +51,7 @@ object AppConstants {
     )
 
     val HISTORY_PERMISSION: String = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
+    val BACKGROUND_READ_PERMISSION: String = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
 
     val READ_ONLY_CHECK_PERMISSIONS: Set<String> = setOf(
         HealthPermission.getReadPermission(StepsRecord::class),

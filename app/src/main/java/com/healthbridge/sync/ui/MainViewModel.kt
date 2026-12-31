@@ -38,6 +38,8 @@ data class MainUiState(
     val installedAppPackages: Set<String> = emptySet(),
     val grantedPermissions: Set<String> = emptySet(),
     val historyFeatureAvailable: Boolean = false,
+    val backgroundReadFeatureAvailable: Boolean = false,
+    val ignoringBatteryOptimizations: Boolean = false,
     val selectedRange: TimeRange = TimeRange.TODAY,
     val snapshot: SyncSnapshot? = null,
     val isRefreshing: Boolean = false,
@@ -61,6 +63,9 @@ data class MainUiState(
 
     val hasHistoryPermission: Boolean
         get() = AppConstants.HISTORY_PERMISSION in grantedPermissions
+
+    val hasBackgroundReadPermission: Boolean
+        get() = AppConstants.BACKGROUND_READ_PERMISSION in grantedPermissions
 }
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -105,6 +110,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 false
             }
+            val backgroundAvailable = if (status == HealthConnectStatus.AVAILABLE) {
+                healthConnect.isBackgroundReadFeatureAvailable()
+            } else {
+                false
+            }
+            val ignoringBattery = healthConnect.isIgnoringBatteryOptimizations()
 
             _state.update {
                 it.copy(
@@ -113,7 +124,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     googleFitInstalled = AppConstants.GOOGLE_FIT_PACKAGE in installedCatalog,
                     installedAppPackages = installedCatalog,
                     grantedPermissions = granted,
-                    historyFeatureAvailable = historyAvailable
+                    historyFeatureAvailable = historyAvailable,
+                    backgroundReadFeatureAvailable = backgroundAvailable,
+                    ignoringBatteryOptimizations = ignoringBattery
                 )
             }
 
@@ -314,7 +327,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (next.monitorEnabled) {
             SyncCheckWorker.schedule(getApplication(), hours)
         }
+        val logs = store.appendLog(
+            title = "Check interval updated",
+            detail = "Sync alerts now check every ${hours}h in the background.",
+            level = LogLevel.INFO
+        )
+        _state.update { it.copy(settings = next, logs = logs) }
+    }
+
+    fun setStaleThreshold(hours: Long) {
+        val next = _state.value.settings.copy(staleThresholdHours = hours)
+        store.saveSettings(next)
         _state.update { it.copy(settings = next) }
+    }
+
+    fun runCheckNow() {
+        SyncCheckWorker.runNow(getApplication())
+        val logs = store.appendLog(
+            title = "Test check started",
+            detail = "Running background sync check now...",
+            level = LogLevel.INFO
+        )
+        _state.update { it.copy(logs = logs, infoBanner = "Running sync check — check notifications in a few seconds.") }
     }
 
     fun writeExportSnapshot(uri: Uri, asJson: Boolean) {

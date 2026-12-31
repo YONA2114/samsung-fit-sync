@@ -11,9 +11,12 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import com.healthbridge.sync.MainActivity
 import com.healthbridge.sync.R
 import com.healthbridge.sync.data.AppConstants
@@ -32,6 +35,7 @@ class SyncCheckWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        val isManual = inputData.getBoolean(KEY_MANUAL, false)
         val manager = HealthConnectManager(applicationContext)
         val store = SyncStore(applicationContext)
         val settings = store.loadSettings()
@@ -50,17 +54,37 @@ class SyncCheckWorker(
         if (!hasReadAccess) {
             store.appendLog(
                 title = "Background check paused",
-                detail = "Health Connect read permissions are missing.",
+                detail = "Allow Health Connect access on Home to turn on alerts.",
                 level = LogLevel.WARNING
             )
             return Result.success()
         }
 
-        val snapshot = runCatching { manager.loadSnapshot(TimeRange.WEEK) }.getOrNull()
-            ?: return Result.retry()
+        // Android 14+ requires READ_HEALTH_DATA_IN_BACKGROUND when running outside foreground
+        val hasBackgroundAccess = AppConstants.BACKGROUND_READ_PERMISSION in granted
+        if (!isManual && manager.isBackgroundReadFeatureAvailable() && !hasBackgroundAccess) {
+            store.appendLog(
+                title = "Background read needed",
+                detail = "Open More → Sync Alerts → Allow Background Read so hourly checks run silently.",
+                level = LogLevel.WARNING
+            )
+            return Result.success()
+        }
+
+        val snapshot = runCatching { manager.loadSnapshot(TimeRange.WEEK) }
+            .onFailure { err ->
+                if (err is SecurityException) {
+                    store.appendLog(
+                        title = "Background read blocked",
+                        detail = "Tap Allow Background Read in More → Sync Alerts.",
+                        level = LogLevel.WARNING
+                    )
+                }
+            }
+            .getOrNull() ?: return Result.success()
 
         val now = Instant.now()
-        val threshold = Duration.ofHours(settings.staleThresholdHours.coerceAtLeast(6L))
+        val threshold = Duration.ofHours(settings.staleThresholdHours.coerceAtLeast(1L))
         store.updateLastBackgroundCheck(now.toEpochMilli())
 
         val staleApps = buildList {
@@ -74,21 +98,30 @@ class SyncCheckWorker(
             }
         }
 
+        val cooldownElapsed = (now.toEpochMilli() - settings.lastAlertNotificationMs) >= AppConstants.ALERT_COOLDOWN_MS
+
         if (staleApps.isNotEmpty()) {
-            val detail = "No Health Connect records seen in ${settings.staleThresholdHours}h from: ${staleApps.joinToString(", ")}."
-            store.appendLog("Sync check alert", detail, LogLevel.WARNING)
-            sendAlertNotification(detail)
+            val detail = "No new data in ${settings.staleThresholdHours}h from: ${staleApps.joinToString(", ")}. Tap to open HealthBridge."
+            store.appendLog("Sync alert", detail, LogLevel.WARNING)
+            if (isManual || cooldownElapsed) {
+                sendNotification("Sync needs attention", detail)
+                store.updateLastAlertNotification(now.toEpochMilli())
+            }
         } else {
+            val okDetail = "7-day steps: ${snapshot.totalStepsDeduplicated}. Samsung Health & Google Fit are both active."
             store.appendLog(
-                title = "Background check OK",
-                detail = "7-day deduplicated steps: ${snapshot.totalStepsDeduplicated}. Both apps active.",
+                title = if (isManual) "Test check OK" else "Hourly check OK",
+                detail = okDetail,
                 level = LogLevel.SUCCESS
             )
+            if (isManual) {
+                sendNotification("HealthBridge sync is healthy", okDetail)
+            }
         }
         return Result.success()
     }
 
-    private fun sendAlertNotification(message: String) {
+    private fun sendNotification(title: String, message: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 applicationContext,
@@ -109,7 +142,7 @@ class SyncCheckWorker(
 
         val notification = NotificationCompat.Builder(applicationContext, AppConstants.SYNC_ALERT_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("HealthBridge sync needs attention")
+            .setContentTitle(title)
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -124,13 +157,37 @@ class SyncCheckWorker(
     }
 
     companion object {
+        private const val KEY_MANUAL = "manual_test"
+
         fun schedule(context: Context, intervalHours: Long) {
-            val safeHours = intervalHours.coerceIn(6L, 48L)
+            val safeHours = intervalHours.coerceIn(1L, 48L)
             val request = PeriodicWorkRequestBuilder<SyncCheckWorker>(safeHours, TimeUnit.HOURS)
                 .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 AppConstants.SYNC_WORK_NAME,
                 ExistingPeriodicWorkPolicy.UPDATE,
+                request
+            )
+        }
+
+        fun ensureScheduled(context: Context, intervalHours: Long) {
+            val safeHours = intervalHours.coerceIn(1L, 48L)
+            val request = PeriodicWorkRequestBuilder<SyncCheckWorker>(safeHours, TimeUnit.HOURS)
+                .build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                AppConstants.SYNC_WORK_NAME,
+                ExistingPeriodicWorkPolicy.KEEP,
+                request
+            )
+        }
+
+        fun runNow(context: Context) {
+            val request = OneTimeWorkRequestBuilder<SyncCheckWorker>()
+                .setInputData(workDataOf(KEY_MANUAL to true))
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                AppConstants.SYNC_RUN_NOW_WORK_NAME,
+                ExistingWorkPolicy.REPLACE,
                 request
             )
         }

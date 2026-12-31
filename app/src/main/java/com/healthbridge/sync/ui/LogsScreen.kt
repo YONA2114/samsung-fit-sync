@@ -13,19 +13,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.healthbridge.sync.data.AppConstants
 import com.healthbridge.sync.model.LogLevel
 import com.healthbridge.sync.model.SyncLogEntry
 import com.healthbridge.sync.ui.theme.GoogleFitGreen
@@ -48,6 +54,10 @@ fun LogsScreen(
     state: MainUiState,
     onToggleMonitoring: (Boolean) -> Unit,
     onSelectMonitorInterval: (Long) -> Unit,
+    onSelectStaleThreshold: (Long) -> Unit,
+    onRequestBackgroundPermission: () -> Unit,
+    onOpenBatterySettings: () -> Unit,
+    onTestCheckNow: () -> Unit,
     onExportCsv: () -> Unit,
     onExportJson: () -> Unit,
     onClearLogs: () -> Unit
@@ -57,7 +67,7 @@ fun LogsScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Sync Alerts
+        // Hourly Background Sync Alerts
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -70,11 +80,15 @@ fun LogsScreen(
                         Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Sync Alerts", style = MaterialTheme.typography.titleMedium)
+                            Text("Background Sync Alerts", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "Get notified if Samsung Health or Google Fit stops syncing for over a day.",
+                                if (state.settings.monitorEnabled) {
+                                    "Active • checks every ${state.settings.monitorIntervalHours}h in the background"
+                                } else {
+                                    "Paused — turn on to get notified if syncing stops."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (state.settings.monitorEnabled) GoogleFitGreen else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Spacer(Modifier.width(8.dp))
@@ -83,16 +97,81 @@ fun LogsScreen(
                             onCheckedChange = onToggleMonitoring
                         )
                     }
+
                     if (state.settings.monitorEnabled) {
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(6L, 12L, 24L).forEach { hours ->
+                        Spacer(Modifier.height(12.dp))
+                        Text("Check frequency", style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.height(6.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(AppConstants.MONITOR_INTERVAL_OPTIONS) { hours ->
                                 FilterChip(
                                     selected = state.settings.monitorIntervalHours == hours,
                                     onClick = { onSelectMonitorInterval(hours) },
                                     label = { Text("Every ${hours}h") }
                                 )
                             }
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+                        Text("Alert if no new data for", style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AppConstants.STALE_THRESHOLD_OPTIONS.forEach { hours ->
+                                FilterChip(
+                                    selected = state.settings.staleThresholdHours == hours,
+                                    onClick = { onSelectStaleThreshold(hours) },
+                                    label = { Text("${hours}h") }
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+                        HorizontalDivider()
+                        Spacer(Modifier.height(10.dp))
+
+                        // Background Read permission status
+                        if (state.backgroundReadFeatureAvailable && !state.hasBackgroundReadPermission) {
+                            Text(
+                                "Required on Android 14+: allow background reading so hourly checks run even when HealthBridge is closed.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = WarningAmber
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Button(onClick = onRequestBackgroundPermission, modifier = Modifier.fillMaxWidth()) {
+                                Text("Allow Background Reading")
+                            }
+                            Spacer(Modifier.height(8.dp))
+                        } else if (state.hasBackgroundReadPermission) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = GoogleFitGreen, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Background reading allowed", style = MaterialTheme.typography.bodySmall, color = GoogleFitGreen)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = onTestCheckNow) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Test Now")
+                            }
+                            if (!state.ignoringBatteryOptimizations) {
+                                OutlinedButton(onClick = onOpenBatterySettings) {
+                                    Icon(Icons.Rounded.BatterySaver, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Unrestricted Battery")
+                                }
+                            }
+                        }
+
+                        if (state.settings.lastBackgroundCheckMs > 0L) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "Last background check: ${relativeTimeShort(Instant.ofEpochMilli(state.settings.lastBackgroundCheckMs))} ago",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
