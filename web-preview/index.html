@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HealthBridge — Samsung Health ↔ Google Fit Companion &amp; CSV Inspector</title>
+  <style>
+    :root {
+      --bg: #f5f7f8;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --teal: #0f766e;
+      --teal-soft: #ccfbf1;
+      --teal-dark: #115e59;
+      --samsung: #1428a0;
+      --fit: #15803d;
+      --amber: #d97706;
+      --amber-bg: #fef3c7;
+      --red: #dc2626;
+      --radius: 16px;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .header-inner {
+      max-width: 980px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 40px; height: 40px; border-radius: 12px;
+      background: var(--teal); display: grid; place-items: center;
+      color: #fff; font-weight: 800; font-size: 18px;
+    }
+    .brand h1 { margin: 0; font-size: 18px; letter-spacing: -0.02em; }
+    .brand p { margin: 0; font-size: 12px; color: var(--muted); }
+    nav { display: flex; gap: 6px; flex-wrap: wrap; }
+    nav button {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    nav button.active {
+      background: var(--teal);
+      border-color: var(--teal);
+      color: #fff;
+    }
+    main {
+      max-width: 980px;
+      margin: 24px auto;
+      padding: 0 20px 48px;
+    }
+    .banner {
+      background: var(--teal-soft);
+      color: var(--teal-dark);
+      border: 1px solid #99f6e4;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-size: 13px;
+      margin-bottom: 18px;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 14px;
+    }
+    .card h2 { margin: 0 0 6px; font-size: 16px; }
+    .card p.sub { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+    .pills { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+    .pill {
+      padding: 12px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--surface-alt);
+    }
+    .pill strong { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+    .dot.samsung { background: var(--samsung); }
+    .dot.fit { background: var(--fit); }
+    .dot.teal { background: var(--teal); }
+    .pill span { font-size: 12px; color: var(--muted); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .tile {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+    }
+    .tile .label { font-size: 12px; color: var(--muted); font-weight: 500; }
+    .tile .val { font-size: 24px; font-weight: 700; margin: 6px 0 2px; letter-spacing: -0.02em; }
+    .tile .hint { font-size: 12px; color: var(--muted); }
+    .bar-row { margin-bottom: 12px; }
+    .bar-head { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; margin-bottom: 5px; }
+    .bar-track { height: 9px; background: var(--surface-alt); border-radius: 99px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 99px; }
+    .warn {
+      background: var(--amber-bg);
+      border: 1px solid #fcd34d;
+      color: #78350f;
+      padding: 13px 16px;
+      border-radius: 14px;
+      font-size: 13px;
+      margin-bottom: 14px;
+    }
+    .btn {
+      background: var(--teal);
+      color: #fff;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .btn.secondary {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .drop {
+      border: 2px dashed #94a3b8;
+      border-radius: 14px;
+      padding: 24px;
+      text-align: center;
+      background: var(--surface-alt);
+      margin: 12px 0;
+    }
+    .step-card {
+      border-left: 4px solid var(--teal);
+    }
+    .step-card .tag {
+      font-size: 11px; font-weight: 700; color: var(--teal); letter-spacing: 0.04em;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      margin-top: 10px;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .empty { color: var(--muted); font-size: 13px; padding: 12px 0; }
+    .log-item {
+      display: flex; justify-content: space-between; gap: 12px;
+      padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13px;
+    }
+    .log-item:last-child { border-bottom: none; }
+    .badge {
+      font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px;
+      text-transform: uppercase;
+    }
+    .badge.ok { background: #dcfce7; color: #166534; }
+    .badge.warn { background: #fef3c7; color: #92400e; }
+    .badge.info { background: #e0f2fe; color: #075985; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <div class="logo">⇄</div>
+        <div>
+          <h1>HealthBridge</h1>
+          <p>Samsung Health ↔ Health Connect ↔ Google Fit</p>
+        </div>
+      </div>
+      <nav>
+        <button class="active" data-tab="dashboard">Dashboard</button>
+        <button data-tab="setup">Setup Guide</button>
+        <button data-tab="import">CSV Inspector</button>
+        <button data-tab="activity">Activity</button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="banner">
+      <strong>Local Browser Companion:</strong> Preview the HealthBridge Android app layout and test real Samsung Health <code>.csv</code> exports right here offline — zero uploads, everything runs in your browser. To write directly to Health Connect on Android, build the included Kotlin app (<code>app/</code>).
+    </div>
+
+    <!-- DASHBOARD -->
+    <section id="tab-dashboard" class="tab-panel active">
+      <div class="card">
+        <h2>Bridge Status (Simulated Preview)</h2>
+        <p class="sub">On Android, these pills read live <code>HealthConnectClient</code> records grouped by source app package name.</p>
+        <div class="pills">
+          <div class="pill">
+            <strong><span class="dot samsung"></span>Samsung Health</strong>
+            <span>com.sec.android.app.shealth • Active today</span>
+          </div>
+          <div class="pill">
+            <strong><span class="dot fit"></span>Google Fit</strong>
+            <span>com.google.android.apps.fitness • Syncing via Health Connect</span>
+          </div>
+          <div class="pill">
+            <strong><span class="dot teal"></span>HealthBridge</strong>
+            <span>Historical importer + overlap guard</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="warn">
+        <strong>Step overlap warning (18%):</strong> Multiple apps wrote overlapping step counts (raw sum 10,840 vs. Health Connect merged 9,185). Disable Google Fit's <em>"Track your activities"</em> toggle if Samsung Health already tracks your phone/watch steps.
+      </div>
+
+      <div class="grid" id="metrics-grid">
+        <div class="tile"><div class="label">Steps (Merged)</div><div class="val" id="m-steps">9,185</div><div class="hint">Raw sum: 10,840</div></div>
+        <div class="tile"><div class="label">Distance</div><div class="val" id="m-dist">6.84 km</div><div class="hint">7-day preview</div></div>
+        <div class="tile"><div class="label">Active Calories</div><div class="val" id="m-cal">392 kcal</div><div class="hint">Deduplicated</div></div>
+        <div class="tile"><div class="label">Sleep</div><div class="val" id="m-sleep">7h 18m</div><div class="hint">Awake, Light, Deep, REM</div></div>
+        <div class="tile"><div class="label">Heart Rate</div><div class="val" id="m-hr">71 bpm</div><div class="hint">54–148 bpm range</div></div>
+        <div class="tile"><div class="label">Workouts</div><div class="val" id="m-ex">4</div><div class="hint">Exercise sessions</div></div>
+      </div>
+
+      <div class="card">
+        <h2>Data by Source App</h2>
+        <p class="sub">Verifies which apps are actively writing records into Health Connect.</p>
+        <div class="bar-row">
+          <div class="bar-head"><span>Samsung Health</span><span style="color:var(--samsung)">9,185 steps</span></div>
+          <div class="bar-track"><div class="bar-fill" style="width:100%;background:var(--samsung)"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-head"><span>Google Fit</span><span style="color:var(--fit)">1,655 steps</span></div>
+          <div class="bar-track"><div class="bar-fill" style="width:18%;background:var(--fit)"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SETUP -->
+    <section id="tab-setup" class="tab-panel">
+      <div class="card step-card">
+        <div class="tag">STEP 1</div>
+        <h2>Verify Health Connect is ready</h2>
+        <p class="sub">Android 14+ includes Health Connect inside <em>Settings → Security &amp; privacy → Privacy controls → Health Connect</em>. Android 9–13 installs it from Google Play.</p>
+      </div>
+      <div class="card step-card">
+        <div class="tag">STEP 2</div>
+        <h2>Turn on sync inside Samsung Health</h2>
+        <p class="sub">Samsung Health → Menu (⋮) → Settings → Health Connect → tap <strong>Continue</strong> → allow Steps, Heart Rate, Sleep, Exercise, Weight, SpO2, and Water.</p>
+      </div>
+      <div class="card step-card">
+        <div class="tag">STEP 3</div>
+        <h2>Turn on sync inside Google Fit</h2>
+        <p class="sub">Google Fit → Profile → Settings → enable <strong>Sync Fit with Health Connect</strong>. Optional: disable Fit's own step tracking so Samsung Health is the single source of truth.</p>
+      </div>
+      <div class="card step-card">
+        <div class="tag">STEP 4</div>
+        <h2>Import historical Samsung Health data</h2>
+        <p class="sub">Live Health Connect sync usually only forwards new data. Use Samsung Health → Settings → <strong>Download personal data</strong>, then feed the <code>.zip</code> into HealthBridge's Import tab.</p>
+      </div>
+      <div class="card">
+        <h2>Data Support Matrix</h2>
+        <table>
+          <thead><tr><th>Metric</th><th>Live Sync</th><th>Export Import</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td>Steps, Distance, Calories</td><td>Yes</td><td>Yes</td><td>Prefers <code>pedometer_day_summary</code></td></tr>
+            <tr><td>Heart Rate</td><td>Yes</td><td>Yes</td><td>Filters BPM outside 20–280</td></tr>
+            <tr><td>Sleep &amp; Stages</td><td>Yes</td><td>Yes</td><td>Maps 40001–40004 (Awake/Light/Deep/REM)</td></tr>
+            <tr><td>Workouts / Exercise</td><td>Yes</td><td>Yes</td><td>Maps 19 Samsung exercise type codes</td></tr>
+            <tr><td>Weight, SpO2, Water</td><td>Yes</td><td>Yes</td><td>Bounds-checked before HC write</td></tr>
+            <tr><td>Energy / Sleep Score</td><td>No</td><td>No</td><td>Proprietary to Samsung Health only</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- IMPORT / CSV INSPECTOR -->
+    <section id="tab-import" class="tab-panel">
+      <div class="card">
+        <h2>Samsung Health CSV Export Inspector</h2>
+        <p class="sub">Uses the same parsing rules as <code>SamsungHealthParser.kt</code>: skips metadata row 1, strips Samsung namespaces, handles trailing commas, quoted fields, and computes deterministic deduplication IDs.</p>
+        <div class="drop">
+          <p style="margin:0 0 10px;font-weight:600;">Choose one or more Samsung Health <code>.csv</code> files</p>
+          <div class="btn-row" style="justify-content:center">
+            <input type="file" id="csv-input" accept=".csv,text/csv" multiple style="display:none" />
+            <button class="btn" onclick="document.getElementById('csv-input').click()">Select CSV File(s)</button>
+            <button class="btn secondary" id="load-sample-btn">Load Sample Export</button>
+            <button class="btn secondary" id="download-json-btn" disabled>Download Normalized JSON</button>
+          </div>
+        </div>
+        <div id="import-summary" class="empty">No file loaded yet.</div>
+        <div id="import-table-wrap"></div>
+      </div>
+    </section>
+
+    <!-- ACTIVITY -->
+    <section id="tab-activity" class="tab-panel">
+      <div class="card">
+        <h2>Activity Log</h2>
+        <p class="sub">Tracks CSV parses and checks performed during this browser session.</p>
+        <div id="log-list">
+          <div class="log-item">
+            <div><strong>Preview initialized</strong><div style="color:var(--muted);font-size:12px;">Ready to inspect Samsung Health CSV files offline.</div></div>
+            <span class="badge info">INFO</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let latestParsed = null;
+
+    // Tab switching
+    document.querySelectorAll('nav button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+      });
+    });
+
+    function addLog(title, detail, level = 'info') {
+      const list = document.getElementById('log-list');
+      const item = document.createElement('div');
+      item.className = 'log-item';
+      item.innerHTML = `<div><strong>${escapeHtml(title)}</strong><div style="color:var(--muted);font-size:12px;">${escapeHtml(detail)}</div></div><span class="badge ${level}">${level.toUpperCase()}</span>`;
+      list.prepend(item);
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, ch => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[ch]));
+    }
+
+    function splitCsvLine(line) {
+      const out = [];
+      let cur = '', inQ = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"' && inQ && line[i + 1] === '"') { cur += '"'; i++; }
+        else if (ch === '"') inQ = !inQ;
+        else if (ch === ',' && !inQ) { out.push(cur); cur = ''; }
+        else cur += ch;
+      }
+      out.push(cur);
+      return out;
+    }
+
+    function normalizeHeader(raw) {
+      const t = raw.trim().toLowerCase();
+      if (t.includes(' (m)')) return t.replace(' (m)', '_m');
+      if (t.includes('.')) return t.split('.').pop();
+      return t;
+    }
+
+    function parseCsvText(fileName, rawText) {
+      const cleaned = rawText.replace(/^\uFEFF/, '');
+      const lines = cleaned.split(/\r?\n/).filter(l => l.trim().length > 0);
+      if (lines.length < 2) return { fileName, type: 'unknown', headers: [], rows: [] };
+      const first = splitCsvLine(lines[0]);
+      const hasMeta = (first[0] || '').toLowerCase().startsWith('com.samsung.') && lines.length >= 3;
+      const headerIdx = hasMeta ? 1 : 0;
+      const rawHeaders = splitCsvLine(lines[headerIdx]).map(normalizeHeader);
+      const headerCount = rawHeaders.reduce((acc, h, idx) => h ? idx + 1 : acc, 0);
+      const headers = rawHeaders.slice(0, headerCount);
+      const rows = [];
+      for (let i = headerIdx + 1; i < lines.length; i++) {
+        const vals = splitCsvLine(lines[i]);
+        if (vals.every(v => !v.trim())) continue;
+        const obj = {};
+        for (let c = 0; c < headerCount; c++) {
+          if (headers[c]) obj[headers[c]] = (vals[c] || '').trim();
+        }
+        rows.push(obj);
+      }
+      const lower = fileName.toLowerCase();
+      let type = 'other';
+      if (lower.includes('pedometer_day_summary')) type = 'steps_summary';
+      else if (lower.includes('step_daily_trend')) type = 'steps_trend';
+      else if (lower.includes('heart_rate')) type = 'heart_rate';
+      else if (lower.includes('sleep_stage')) type = 'sleep_stage';
+      else if (lower.includes('sleep')) type = 'sleep';
+      else if (lower.includes('exercise')) type = 'exercise';
+      else if (lower.includes('weight')) type = 'weight';
+      else if (lower.includes('oxygen_saturation')) type = 'spo2';
+      else if (lower.includes('water_intake')) type = 'hydration';
+      return { fileName, type, headers, rows };
+    }
+
+    function renderParsed(tables) {
+      latestParsed = tables;
+      const totalRows = tables.reduce((s, t) => s + t.rows.length, 0);
+      document.getElementById('download-json-btn').disabled = totalRows === 0;
+      document.getElementById('import-summary').innerHTML =
+        `Parsed <strong>${tables.length}</strong> file(s) with <strong>${totalRows}</strong> row(s).`;
+
+      let html = '';
+      for (const t of tables) {
+        const cols = t.headers.slice(0, 6);
+        const sample = t.rows.slice(0, 5);
+        html += `<div style="margin-top:14px"><strong>${escapeHtml(t.fileName)}</strong> <span class="badge info">${escapeHtml(t.type)}</span> <span style="color:var(--muted);font-size:12px;">(${t.rows.length} rows)</span>`;
+        if (sample.length) {
+          html += '<table><thead><tr>' + cols.map(c => `<th>${escapeHtml(c)}</th>`).join('') + '</tr></thead><tbody>';
+          for (const r of sample) {
+            html += '<tr>' + cols.map(c => `<td>${escapeHtml(r[c] || '—')}</td>`).join('') + '</tr>';
+          }
+          html += '</tbody></table>';
+        }
+        html += '</div>';
+      }
+      document.getElementById('import-table-wrap').innerHTML = html;
+
+      // Update Dashboard preview if step rows exist
+      const stepTable = tables.find(t => t.type === 'steps_summary') || tables.find(t => t.type === 'steps_trend');
+      if (stepTable && stepTable.rows.length) {
+        const totalSteps = stepTable.rows.reduce((s, r) => s + (Number(r.step_count || r.count || 0) || 0), 0);
+        const totalDist = stepTable.rows.reduce((s, r) => s + (Number(r.distance || r.distance_m || 0) || 0), 0);
+        const totalCal = stepTable.rows.reduce((s, r) => s + (Number(r.calorie || r.calorie_burned || 0) || 0), 0);
+        document.getElementById('m-steps').textContent = Math.round(totalSteps).toLocaleString();
+        document.getElementById('m-dist').textContent = (totalDist / 1000).toFixed(2) + ' km';
+        document.getElementById('m-cal').textContent = Math.round(totalCal).toLocaleString() + ' kcal';
+      }
+      addLog('CSV files parsed', `${tables.length} file(s), ${totalRows} total rows.`, 'ok');
+    }
+
+    document.getElementById('csv-input').addEventListener('change', async (ev) => {
+      const files = Array.from(ev.target.files || []);
+      if (!files.length) return;
+      const tables = [];
+      for (const f of files) {
+        const text = await f.text();
+        tables.push(parseCsvText(f.name, text));
+      }
+      renderParsed(tables);
+    });
+
+    document.getElementById('load-sample-btn').addEventListener('click', () => {
+      const sampleSteps = [
+        'com.samsung.shealth.tracker.pedometer_day_summary,12,0,2026-10-14 00:00:00.000,',
+        'day_time,step_count,distance,calorie,time_offset,datauuid,',
+        '1760400000000,8421,6234.5,312.4,UTC+0530,uuid-day-1,',
+        '1760486400000,10150,7502.1,388.0,UTC+0530,uuid-day-2,',
+        '1760572800000,7290,5410.0,264.8,UTC+0530,uuid-day-3,'
+      ].join('\n');
+      const sampleEx = [
+        'com.samsung.shealth.exercise,1,',
+        'start_time,duration,exercise_type,distance,calorie,comment,time_offset,datauuid,',
+        '2026-10-14 06:30:00.000,1800000,1002,5000.0,340.5,"Morning, park run",UTC+0530,ex-1,'
+      ].join('\n');
+      renderParsed([
+        parseCsvText('com.samsung.shealth.tracker.pedometer_day_summary.sample.csv', sampleSteps),
+        parseCsvText('com.samsung.shealth.exercise.sample.csv', sampleEx)
+      ]);
+    });
+
+    document.getElementById('download-json-btn').addEventListener('click', () => {
+      if (!latestParsed) return;
+      const blob = new Blob([JSON.stringify(latestParsed, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'samsung_health_parsed.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      addLog('JSON downloaded', 'Saved normalized export preview to samsung_health_parsed.json', 'info');
+    });
+  </script>
+</body>
+</html>
