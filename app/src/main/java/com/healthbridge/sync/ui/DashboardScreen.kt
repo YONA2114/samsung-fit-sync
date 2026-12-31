@@ -49,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.healthbridge.sync.data.AppConstants
 import com.healthbridge.sync.model.HealthConnectStatus
@@ -593,8 +594,21 @@ private fun SourceRow(source: SourceMetricBreakdown, maxSteps: Long) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(source.displayName, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
-            Text("${nf.format(source.steps)} steps", style = MaterialTheme.typography.labelLarge, color = barColor)
+            Text(
+                text = source.displayName,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "${nf.format(source.steps)} steps",
+                style = MaterialTheme.typography.labelLarge,
+                color = barColor,
+                maxLines = 1,
+                softWrap = false
+            )
         }
         Spacer(Modifier.height(6.dp))
         LinearProgressIndicator(

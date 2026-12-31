@@ -421,7 +421,22 @@ class HealthConnectManager(private val context: Context) {
         context.packageName -> "HealthBridge (Imported)"
         "com.google.android.apps.healthdata" -> "Health Connect"
         "com.fitbit.FitbitMobile" -> "Fitbit / Google Health"
-        else -> packageName.substringAfterLast('.').replaceFirstChar { it.uppercase() }
+        "nl.appyhapps.healthsync" -> "Health Sync"
+        "com.strava" -> "Strava"
+        else -> {
+            val suffix = packageName.substringAfterLast('.')
+            // Android 17 exposes the built-in phone step counter as an anonymized 32-hex origin ID
+            if (Regex("""^[a-zA-Z]?[0-9a-fA-F]{24,}$""").matches(suffix)) {
+                "${Build.MODEL} (Phone)"
+            } else {
+                runCatching {
+                    val info = context.packageManager.getApplicationInfo(packageName, 0)
+                    context.packageManager.getApplicationLabel(info).toString()
+                }.getOrElse {
+                    suffix.replaceFirstChar { it.uppercase() }
+                }
+            }
+        }
     }
 
     private class MutableSourceBucket(
