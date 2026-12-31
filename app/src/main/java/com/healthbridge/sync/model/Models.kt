@@ -2,6 +2,44 @@ package com.healthbridge.sync.model
 
 import java.time.Instant
 
+enum class HealthAppCategory(val label: String) {
+    CORE("Core Hubs"),
+    WATCHES("Watches & Bands"),
+    WORKOUTS("Running & Workouts"),
+    NUTRITION("Nutrition & Wellness")
+}
+
+enum class HealthConnectSupport(val badge: String) {
+    DIRECT("Health Connect"),
+    LIMITED("Partial / via Fit")
+}
+
+data class HealthAppSpec(
+    val packageName: String,
+    val displayName: String,
+    val shortName: String,
+    val category: HealthAppCategory,
+    val support: HealthConnectSupport,
+    val brandColorHex: Long,
+    val syncHint: String,
+    val supportsHistoricalZip: Boolean = false
+)
+
+data class ConnectedAppStatus(
+    val packageName: String,
+    val displayName: String,
+    val shortName: String,
+    val brandColorHex: Long,
+    val installed: Boolean,
+    val activeLast7Days: Boolean,
+    val activeLast30Days: Boolean,
+    val latestRecordTime: Instant?,
+    val category: HealthAppCategory?,
+    val support: HealthConnectSupport?,
+    val syncHint: String?,
+    val isSystemSensor: Boolean = false
+)
+
 enum class HealthConnectStatus {
     AVAILABLE,
     UPDATE_REQUIRED,
@@ -66,6 +104,7 @@ data class SyncSnapshot(
     val samsungLastSeen: Instant?,
     val googleFitLastSeen: Instant?,
     val warnings: List<DuplicateWarning>,
+    val detectedApps: List<ConnectedAppStatus> = emptyList(),
     val checkedAt: Instant = Instant.now()
 )
 

@@ -20,6 +20,7 @@ import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
+import com.healthbridge.sync.model.ConnectedAppStatus
 import com.healthbridge.sync.model.DuplicateWarning
 import com.healthbridge.sync.model.HealthConnectStatus
 import com.healthbridge.sync.model.ImportResult
@@ -69,6 +70,19 @@ class HealthConnectManager(private val context: Context) {
             context.packageManager.getPackageInfo(packageName, 0)
             true
         }.getOrDefault(false)
+
+    fun getInstalledCatalogPackages(): Set<String> =
+        HealthAppsCatalog.knownPackageNames()
+            .filter { isAppInstalled(it) }
+            .toSet()
+
+    fun openAppInfo(packageName: String) {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:$packageName")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+    }
 
     fun openAppOrStore(packageName: String) {
         val launch = context.packageManager.getLaunchIntentForPackage(packageName)
@@ -240,11 +254,49 @@ class HealthConnectManager(private val context: Context) {
             }
         }
 
-        // Check 7-day activity for Samsung Health and Google Fit specifically
+        // Check 7-day & 30-day activity across ALL Health Connect sources (curated + auto-detected!)
         val last7Start = now.minus(Duration.ofDays(7))
-        val last7Filter = TimeRangeFilter.between(last7Start, now)
-        val samsungLastSeen = findLatestRecordTime(client, AppConstants.SAMSUNG_HEALTH_PACKAGE, last7Filter)
-        val fitLastSeen = findLatestRecordTime(client, AppConstants.GOOGLE_FIT_PACKAGE, last7Filter)
+        val last30Start = now.minus(Duration.ofDays(30))
+        val latestByPackage7 = mutableMapOf<String, Instant>()
+        val latestByPackage30 = mutableMapOf<String, Instant>()
+        collectLatestByPackage(client, TimeRangeFilter.between(last30Start, now), latestByPackage30)
+        latestByPackage30.forEach { (pkg, instant) ->
+            if (!instant.isBefore(last7Start)) {
+                latestByPackage7[pkg] = instant
+            }
+        }
+        val samsungLastSeen = latestByPackage7[AppConstants.SAMSUNG_HEALTH_PACKAGE]
+        val fitLastSeen = latestByPackage7[AppConstants.GOOGLE_FIT_PACKAGE]
+        val installedCatalog = getInstalledCatalogPackages()
+
+        val allRelevantPackages = linkedSetOf<String>()
+        allRelevantPackages.addAll(installedCatalog)
+        allRelevantPackages.addAll(latestByPackage30.keys.filter { it != context.packageName })
+
+        val detectedApps = allRelevantPackages.map { pkg ->
+            val spec = HealthAppsCatalog.findByPackage(pkg)
+            val isSystem = HealthAppsCatalog.isAnonymizedSystemOrigin(pkg)
+            val latest = latestByPackage30[pkg]
+            ConnectedAppStatus(
+                packageName = pkg,
+                displayName = spec?.displayName ?: displayNameForPackage(pkg),
+                shortName = spec?.shortName ?: shortDisplayName(pkg),
+                brandColorHex = spec?.brandColorHex ?: if (isSystem) 0xFF0D9488L else 0xFF0F766EL,
+                installed = pkg in installedCatalog || (!isSystem && isAppInstalled(pkg)),
+                activeLast7Days = pkg in latestByPackage7,
+                activeLast30Days = latest != null,
+                latestRecordTime = latest,
+                category = spec?.category,
+                support = spec?.support,
+                syncHint = spec?.syncHint,
+                isSystemSensor = isSystem
+            )
+        }.sortedWith(
+            compareByDescending<ConnectedAppStatus> { it.activeLast7Days }
+                .thenByDescending { it.category == com.healthbridge.sync.model.HealthAppCategory.CORE }
+                .thenByDescending { it.installed }
+                .thenBy { it.displayName.lowercase() }
+        )
 
         return SyncSnapshot(
             range = range,
@@ -266,6 +318,7 @@ class HealthConnectManager(private val context: Context) {
             samsungLastSeen = samsungLastSeen,
             googleFitLastSeen = fitLastSeen,
             warnings = warnings,
+            detectedApps = detectedApps,
             checkedAt = now
         )
     }
@@ -360,33 +413,55 @@ class HealthConnectManager(private val context: Context) {
         return days
     }
 
-    private suspend fun findLatestRecordTime(
+    private suspend fun collectLatestByPackage(
         client: HealthConnectClient,
-        packageName: String,
-        filter: TimeRangeFilter
-    ): Instant? {
-        val candidates = mutableListOf<Instant>()
-        runCatching {
-            readAll(client, StepsRecord::class, filter)
-                .filter { it.metadata.dataOrigin.packageName == packageName }
-                .maxOfOrNull { it.endTime }?.let { candidates += it }
+        filter: TimeRangeFilter,
+        out: MutableMap<String, Instant>
+    ) {
+        fun record(pkg: String, time: Instant) {
+            val prev = out[pkg]
+            if (prev == null || time.isAfter(prev)) out[pkg] = time
         }
         runCatching {
-            readAll(client, HeartRateRecord::class, filter)
-                .filter { it.metadata.dataOrigin.packageName == packageName }
-                .maxOfOrNull { it.endTime }?.let { candidates += it }
+            readAll(client, StepsRecord::class, filter).forEach {
+                record(it.metadata.dataOrigin.packageName, it.endTime)
+            }
         }
         runCatching {
-            readAll(client, SleepSessionRecord::class, filter)
-                .filter { it.metadata.dataOrigin.packageName == packageName }
-                .maxOfOrNull { it.endTime }?.let { candidates += it }
+            readAll(client, DistanceRecord::class, filter).forEach {
+                record(it.metadata.dataOrigin.packageName, it.endTime)
+            }
         }
         runCatching {
-            readAll(client, ExerciseSessionRecord::class, filter)
-                .filter { it.metadata.dataOrigin.packageName == packageName }
-                .maxOfOrNull { it.endTime }?.let { candidates += it }
+            readAll(client, HeartRateRecord::class, filter).forEach {
+                record(it.metadata.dataOrigin.packageName, it.endTime)
+            }
         }
-        return candidates.maxOrNull()
+        runCatching {
+            readAll(client, SleepSessionRecord::class, filter).forEach {
+                record(it.metadata.dataOrigin.packageName, it.endTime)
+            }
+        }
+        runCatching {
+            readAll(client, ExerciseSessionRecord::class, filter).forEach {
+                record(it.metadata.dataOrigin.packageName, it.endTime)
+            }
+        }
+        runCatching {
+            readAll(client, WeightRecord::class, filter).forEach {
+                record(it.metadata.dataOrigin.packageName, it.time)
+            }
+        }
+        runCatching {
+            readAll(client, OxygenSaturationRecord::class, filter).forEach {
+                record(it.metadata.dataOrigin.packageName, it.time)
+            }
+        }
+        runCatching {
+            readAll(client, HydrationRecord::class, filter).forEach {
+                record(it.metadata.dataOrigin.packageName, it.endTime)
+            }
+        }
     }
 
     private suspend fun <T : Record> readAll(
@@ -415,28 +490,30 @@ class HealthConnectManager(private val context: Context) {
         return results
     }
 
-    private fun displayNameForPackage(packageName: String): String = when (packageName) {
-        AppConstants.SAMSUNG_HEALTH_PACKAGE -> "Samsung Health"
-        AppConstants.GOOGLE_FIT_PACKAGE -> "Google Fit"
-        context.packageName -> "HealthBridge (Imported)"
-        "com.google.android.apps.healthdata" -> "Health Connect"
-        "com.fitbit.FitbitMobile" -> "Fitbit / Google Health"
-        "nl.appyhapps.healthsync" -> "Health Sync"
-        "com.strava" -> "Strava"
-        else -> {
-            val suffix = packageName.substringAfterLast('.')
-            // Android 17 exposes the built-in phone step counter as an anonymized 32-hex origin ID
-            if (Regex("""^[a-zA-Z]?[0-9a-fA-F]{24,}$""").matches(suffix)) {
-                "${Build.MODEL} (Phone)"
-            } else {
-                runCatching {
-                    val info = context.packageManager.getApplicationInfo(packageName, 0)
-                    context.packageManager.getApplicationLabel(info).toString()
-                }.getOrElse {
-                    suffix.replaceFirstChar { it.uppercase() }
+    private fun displayNameForPackage(packageName: String): String {
+        HealthAppsCatalog.findByPackage(packageName)?.let { return it.displayName }
+        return when (packageName) {
+            context.packageName -> "HealthBridge (Imported)"
+            "com.google.android.apps.healthdata" -> "Health Connect"
+            else -> {
+                if (HealthAppsCatalog.isAnonymizedSystemOrigin(packageName)) {
+                    "${Build.MODEL} (Phone)"
+                } else {
+                    runCatching {
+                        val info = context.packageManager.getApplicationInfo(packageName, 0)
+                        context.packageManager.getApplicationLabel(info).toString()
+                    }.getOrElse {
+                        packageName.substringAfterLast('.').replaceFirstChar { it.uppercase() }
+                    }
                 }
             }
         }
+    }
+
+    private fun shortDisplayName(packageName: String): String {
+        HealthAppsCatalog.findByPackage(packageName)?.let { return it.shortName }
+        if (HealthAppsCatalog.isAnonymizedSystemOrigin(packageName)) return "Phone"
+        return displayNameForPackage(packageName).take(10)
     }
 
     private class MutableSourceBucket(

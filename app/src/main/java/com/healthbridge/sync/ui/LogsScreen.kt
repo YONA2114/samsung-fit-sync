@@ -42,8 +42,6 @@ import com.healthbridge.sync.model.SyncLogEntry
 import com.healthbridge.sync.ui.theme.GoogleFitGreen
 import com.healthbridge.sync.ui.theme.WarningAmber
 import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 @Composable
 fun LogsScreen(
@@ -59,7 +57,7 @@ fun LogsScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Background Sync Monitor
+        // Sync Alerts
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -72,9 +70,9 @@ fun LogsScreen(
                         Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Background Sync Monitor", style = MaterialTheme.typography.titleMedium)
+                            Text("Sync Alerts", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "Alerts you if Samsung Health or Google Fit stops writing to Health Connect for over 24 hours.",
+                                "Get notified if Samsung Health or Google Fit stops syncing for over a day.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -101,7 +99,7 @@ fun LogsScreen(
             }
         }
 
-        // Export Backup Summary
+        // Save Backup
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -110,27 +108,21 @@ fun LogsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Export Current Snapshot", style = MaterialTheme.typography.titleMedium)
+                    Text("Save a Backup", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Save a readable CSV or JSON comparison report of your ${state.selectedRange.label} Health Connect data.",
+                        "Export your ${state.selectedRange.label} summary to share or keep in spreadsheets.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(
-                            onClick = onExportCsv,
-                            enabled = state.snapshot != null
-                        ) {
+                        OutlinedButton(onClick = onExportCsv, enabled = state.snapshot != null) {
                             Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Save CSV")
                         }
-                        OutlinedButton(
-                            onClick = onExportJson,
-                            enabled = state.snapshot != null
-                        ) {
+                        OutlinedButton(onClick = onExportJson, enabled = state.snapshot != null) {
                             Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Save JSON")
@@ -140,16 +132,16 @@ fun LogsScreen(
             }
         }
 
-        // Activity Log Header
+        // Recent Activity
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Activity Log", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text("Recent Activity", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 if (state.logs.isNotEmpty()) {
                     IconButton(onClick = onClearLogs) {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Clear logs")
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Clear activity")
                     }
                 }
             }
@@ -158,7 +150,7 @@ fun LogsScreen(
         if (state.logs.isEmpty()) {
             item {
                 Text(
-                    "No sync activity logged yet.",
+                    "Nothing logged yet.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -173,7 +165,6 @@ fun LogsScreen(
 
 @Composable
 private fun LogRowCard(entry: SyncLogEntry) {
-    val formatter = DateTimeFormatter.ofPattern("MMM d, HH:mm:ss").withZone(ZoneId.systemDefault())
     val (icon, tint) = when (entry.level) {
         LogLevel.SUCCESS -> Icons.Rounded.CheckCircle to GoogleFitGreen
         LogLevel.WARNING -> Icons.Rounded.WarningAmber to WarningAmber
@@ -199,7 +190,7 @@ private fun LogRowCard(entry: SyncLogEntry) {
                 ) {
                     Text(entry.title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
                     Text(
-                        formatter.format(Instant.ofEpochMilli(entry.timestampEpochMs)),
+                        text = relativeTimeShort(Instant.ofEpochMilli(entry.timestampEpochMs)),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

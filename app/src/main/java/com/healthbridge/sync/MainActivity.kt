@@ -39,9 +39,7 @@ class MainActivity : ComponentActivity() {
 
                 val notificationPermissionLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.RequestPermission()
-                ) { _ ->
-                    // Monitoring still runs & logs locally even if notifications are denied
-                }
+                ) { _ -> }
 
                 val openExportLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.OpenDocument()
@@ -72,8 +70,8 @@ class MainActivity : ComponentActivity() {
                     },
                     onOpenHealthConnectSettings = { viewModel.healthConnect.openHealthConnectSettings() },
                     onOpenHealthConnectStore = { viewModel.healthConnect.openPlayStoreForHealthConnect() },
-                    onOpenSamsungHealth = { viewModel.healthConnect.openAppOrStore(AppConstants.SAMSUNG_HEALTH_PACKAGE) },
-                    onOpenGoogleFit = { viewModel.healthConnect.openAppOrStore(AppConstants.GOOGLE_FIT_PACKAGE) },
+                    onOpenApp = { pkg -> viewModel.healthConnect.openAppOrStore(pkg) },
+                    onOpenAppInfo = { pkg -> viewModel.healthConnect.openAppInfo(pkg) },
                     onSelectRange = { viewModel.selectRange(it) },
                     onPickExportFile = {
                         openExportLauncher.launch(
@@ -115,7 +113,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Re-check permissions & status after user returns from Health Connect / Samsung Health / Google Fit
-        viewModel.refreshAll()
+        viewModel.refreshIfIdle()
     }
 }

@@ -62,18 +62,23 @@ fun ImportScreen(
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(20.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Import Samsung Health History", style = MaterialTheme.typography.titleLarge)
-                    Spacer(Modifier.height(6.dp))
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Text("Import old Samsung Health data", style = MaterialTheme.typography.titleLarge)
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        "1. Open Samsung Health → Settings → Download personal data.\n" +
-                            "2. Wait for the export folder / .zip to finish saving on your phone.\n" +
-                            "3. Select the .zip archive (or any individual .csv file) below.",
-                        style = MaterialTheme.typography.bodyMedium,
+                        "Only needed once for history from before you connected. New daily data already syncs automatically.",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "Step 1: Samsung Health → Settings → Download personal data\n" +
+                            "Step 2: Tap below and pick the saved .zip file (no need to unzip)\n" +
+                            "Step 3: Review & tap Import",
+                        style = MaterialTheme.typography.bodyMedium
                     )
                     Spacer(Modifier.height(14.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -86,16 +91,14 @@ fun ImportScreen(
                             Text("Choose .zip / .csv")
                         }
                         if (state.parsedExport != null && !state.isImporting) {
-                            OutlinedButton(onClick = onClearImport) {
-                                Text("Clear")
-                            }
+                            OutlinedButton(onClick = onClearImport) { Text("Clear") }
                         }
                     }
                     if (state.isParsingFile) {
                         Spacer(Modifier.height(12.dp))
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         Spacer(Modifier.height(4.dp))
-                        Text("Scanning archive and validating rows...", style = MaterialTheme.typography.bodySmall)
+                        Text("Reading file...", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -111,35 +114,20 @@ fun ImportScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Text("Preview: ${parsed.sourceLabel}", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(4.dp))
+                        Text("Ready to import", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(2.dp))
                         val rangeText = parsed.dateRangeEpochMs()?.let { (s, e) ->
                             "${dateFmt.format(Instant.ofEpochMilli(s))} – ${dateFmt.format(Instant.ofEpochMilli(e))}"
                         } ?: "No valid dates"
                         Text(
-                            "${parsed.totalRecords} valid records • ${parsed.matchedFiles.size} CSV table(s) • $rangeText",
+                            "${parsed.sourceLabel} • ${parsed.totalRecords} items • $rangeText",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (parsed.skippedRows > 0) {
-                            Text(
-                                "${parsed.skippedRows} empty or out-of-range row(s) ignored safely.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        parsed.notes.forEach { note ->
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                note,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
 
                         Spacer(Modifier.height(12.dp))
                         HorizontalDivider()
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(6.dp))
 
                         MetricCategory.entries.forEach { category ->
                             val count = parsed.countFor(category)
@@ -180,9 +168,9 @@ fun ImportScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Skip days already in Samsung / Fit", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+                                Text("Avoid double-counting", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
                                 Text(
-                                    "Prevents double-counted steps on days where live sync already ran.",
+                                    "Skip days that already have steps in Health Connect.",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -204,11 +192,8 @@ fun ImportScreen(
                             Spacer(Modifier.height(6.dp))
                             Text(state.importStatusText, style = MaterialTheme.typography.bodySmall)
                         } else if (state.hcStatus != HealthConnectStatus.AVAILABLE || !state.allCorePermissionsGranted) {
-                            Button(
-                                onClick = onRequestPermissions,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Grant Write Permissions First")
+                            Button(onClick = onRequestPermissions, modifier = Modifier.fillMaxWidth()) {
+                                Text("Allow Health Connect Access First")
                             }
                         } else {
                             val selectedTotal = state.enabledCategories.sumOf { parsed.countFor(it) }
@@ -219,7 +204,7 @@ fun ImportScreen(
                             ) {
                                 Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("Import $selectedTotal Record(s) to Health Connect")
+                                Text("Import $selectedTotal Item(s)")
                             }
                         }
                     }
@@ -231,8 +216,8 @@ fun ImportScreen(
         if (result != null) {
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = GoogleFitGreen.copy(alpha = 0.09f)),
-                    border = BorderStroke(1.dp, GoogleFitGreen.copy(alpha = 0.4f)),
+                    colors = CardDefaults.cardColors(containerColor = GoogleFitGreen.copy(alpha = 0.1f)),
+                    border = BorderStroke(1.dp, GoogleFitGreen.copy(alpha = 0.45f)),
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -240,19 +225,17 @@ fun ImportScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = GoogleFitGreen)
                             Spacer(Modifier.width(8.dp))
-                            Text("Import Summary", style = MaterialTheme.typography.titleMedium)
+                            Text("All done!", style = MaterialTheme.typography.titleMedium)
                         }
-                        Spacer(Modifier.height(8.dp))
-                        Text("Inserted / upserted: ${result.insertedCount} Health Connect record(s)", style = MaterialTheme.typography.bodyMedium)
-                        Text("Skipped existing step days: ${result.skippedExistingCount}", style = MaterialTheme.typography.bodyMedium)
-                        Text("Failed batches: ${result.failedBatches}", style = MaterialTheme.typography.bodyMedium)
-                        result.details.forEach { line ->
-                            Spacer(Modifier.height(4.dp))
-                            Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(6.dp))
+                        Text("Added: ${result.insertedCount} item(s)", style = MaterialTheme.typography.bodyMedium)
+                        Text("Skipped (already synced): ${result.skippedExistingCount} day(s)", style = MaterialTheme.typography.bodyMedium)
+                        if (result.failedBatches > 0) {
+                            Text("Issues: ${result.failedBatches} batch(es)", style = MaterialTheme.typography.bodyMedium)
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(6.dp))
                         Text(
-                            "Re-importing the same file safely updates existing entries using deterministic IDs instead of duplicating them. Open Google Fit and refresh to see newly written history.",
+                            "Safe to run again anytime — duplicate items won't be created. Open Google Fit or Strava to see your imported history.",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

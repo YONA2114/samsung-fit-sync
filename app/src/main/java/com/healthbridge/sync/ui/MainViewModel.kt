@@ -35,9 +35,10 @@ data class MainUiState(
     val hcStatus: HealthConnectStatus = HealthConnectStatus.UNAVAILABLE,
     val samsungInstalled: Boolean = false,
     val googleFitInstalled: Boolean = false,
+    val installedAppPackages: Set<String> = emptySet(),
     val grantedPermissions: Set<String> = emptySet(),
     val historyFeatureAvailable: Boolean = false,
-    val selectedRange: TimeRange = TimeRange.WEEK,
+    val selectedRange: TimeRange = TimeRange.TODAY,
     val snapshot: SyncSnapshot? = null,
     val isRefreshing: Boolean = false,
     val parsedExport: ParsedExportData? = null,
@@ -65,6 +66,7 @@ data class MainUiState(
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     val healthConnect = HealthConnectManager(application)
     private val store = SyncStore(application)
+    private var lastRefreshStartedMs = 0L
 
     private val _state = MutableStateFlow(
         MainUiState(
@@ -78,12 +80,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshAll()
     }
 
+    fun refreshIfIdle() {
+        val elapsed = System.currentTimeMillis() - lastRefreshStartedMs
+        if (!_state.value.isRefreshing && elapsed >= 1500L) {
+            refreshAll()
+        }
+    }
+
     fun refreshAll() {
+        lastRefreshStartedMs = System.currentTimeMillis()
         viewModelScope.launch {
             _state.update { it.copy(isRefreshing = true, errorBanner = null) }
             val status = healthConnect.getStatus()
-            val samsungInstalled = healthConnect.isAppInstalled(AppConstants.SAMSUNG_HEALTH_PACKAGE)
-            val googleFitInstalled = healthConnect.isAppInstalled(AppConstants.GOOGLE_FIT_PACKAGE)
+            val installedCatalog = withContext(Dispatchers.IO) {
+                healthConnect.getInstalledCatalogPackages()
+            }
             val granted = if (status == HealthConnectStatus.AVAILABLE) {
                 withContext(Dispatchers.IO) { healthConnect.getGrantedPermissions() }
             } else {
@@ -98,8 +109,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _state.update {
                 it.copy(
                     hcStatus = status,
-                    samsungInstalled = samsungInstalled,
-                    googleFitInstalled = googleFitInstalled,
+                    samsungInstalled = AppConstants.SAMSUNG_HEALTH_PACKAGE in installedCatalog,
+                    googleFitInstalled = AppConstants.GOOGLE_FIT_PACKAGE in installedCatalog,
+                    installedAppPackages = installedCatalog,
                     grantedPermissions = granted,
                     historyFeatureAvailable = historyAvailable
                 )
@@ -112,8 +124,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 result.onSuccess { snap ->
                     val updatedLogs = store.appendLog(
-                        title = "Sync snapshot refreshed",
-                        detail = "${range.label}: ${snap.totalStepsDeduplicated} steps across ${snap.sources.size} source(s).",
+                        title = "Checked ${range.label}",
+                        detail = "${snap.totalStepsDeduplicated} steps across ${snap.sources.size} source(s).",
                         level = if (snap.warnings.isEmpty()) LogLevel.SUCCESS else LogLevel.WARNING
                     )
                     _state.update {
@@ -124,7 +136,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                 }.onFailure { err ->
-                    val msg = err.message ?: "Failed to read Health Connect data."
+                    val msg = err.message ?: "Could not read Health Connect right now."
                     val updatedLogs = store.appendLog("Read failed", msg, LogLevel.ERROR)
                     _state.update {
                         it.copy(isRefreshing = false, errorBanner = msg, logs = updatedLogs)
@@ -143,13 +155,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onPermissionsResult(granted: Set<String>) {
-        val addedCount = granted.size
         val logs = store.appendLog(
             title = "Permissions updated",
-            detail = "$addedCount Health Connect permission(s) granted.",
-            level = if (addedCount > 0) LogLevel.SUCCESS else LogLevel.WARNING
+            detail = "${granted.size} Health Connect permission(s) allowed.",
+            level = if (granted.isNotEmpty()) LogLevel.SUCCESS else LogLevel.WARNING
         )
-        _state.update { it.copy(logs = logs, infoBanner = "Updated Health Connect permissions.") }
+        _state.update { it.copy(logs = logs, infoBanner = "Health Connect permissions updated.") }
         refreshAll()
     }
 
@@ -177,7 +188,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             val text = BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8)).readText()
                             SamsungHealthParser.parseSingleCsv(fileName, text)
                         }
-                    } ?: error("Unable to open the selected file.")
+                    } ?: error("Could not open the selected file.")
                 }
             }
 
@@ -186,8 +197,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     .filter { parsed.countFor(it) > 0 }
                     .toSet()
                 val logs = store.appendLog(
-                    title = "Parsed export file",
-                    detail = "$fileName: ${parsed.totalRecords} records across ${parsed.matchedFiles.size} file(s), ${parsed.skippedRows} skipped row(s).",
+                    title = "Read export file",
+                    detail = "$fileName: ${parsed.totalRecords} record(s) found.",
                     level = if (parsed.totalRecords > 0) LogLevel.INFO else LogLevel.WARNING
                 )
                 _state.update {
@@ -199,8 +210,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }.onFailure { err ->
-                val msg = err.message ?: "Failed to parse export file."
-                val logs = store.appendLog("Parse failed", "$fileName: $msg", LogLevel.ERROR)
+                val msg = err.message ?: "Could not read that export file."
+                val logs = store.appendLog("Read failed", "$fileName: $msg", LogLevel.ERROR)
                 _state.update {
                     it.copy(isParsingFile = false, errorBanner = msg, logs = logs)
                 }
@@ -226,7 +237,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val parsed = _state.value.parsedExport ?: return
         val categories = _state.value.enabledCategories
         if (categories.isEmpty()) {
-            _state.update { it.copy(errorBanner = "Select at least one metric category to import.") }
+            _state.update { it.copy(errorBanner = "Pick at least one type of data to import.") }
             return
         }
         viewModelScope.launch {
@@ -234,7 +245,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     isImporting = true,
                     importProgress = 0.02f,
-                    importStatusText = "Preparing records...",
+                    importStatusText = "Getting ready...",
                     importResult = null,
                     errorBanner = null
                 )
@@ -254,8 +265,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             result.onSuccess { res ->
                 val level = if (res.failedBatches == 0) LogLevel.SUCCESS else LogLevel.WARNING
-                val detail = "Inserted ${res.insertedCount} record(s), skipped ${res.skippedExistingCount} existing day(s), failed batches: ${res.failedBatches}."
-                val logs = store.appendLog("Historical import finished", detail, level)
+                val detail = "Added ${res.insertedCount} item(s), skipped ${res.skippedExistingCount} day(s) already synced."
+                val logs = store.appendLog("Import finished", detail, level)
                 _state.update {
                     it.copy(
                         isImporting = false,
@@ -290,8 +301,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             SyncCheckWorker.cancel(app)
         }
         val logs = store.appendLog(
-            title = if (enabled) "Background monitor enabled" else "Background monitor disabled",
-            detail = if (enabled) "Checks every ${next.monitorIntervalHours}h for stale Samsung Health / Google Fit data." else "Periodic sync checks stopped.",
+            title = if (enabled) "Alerts turned on" else "Alerts turned off",
+            detail = if (enabled) "Checks every ${next.monitorIntervalHours}h if syncing stops." else "Automatic checks paused.",
             level = LogLevel.INFO
         )
         _state.update { it.copy(settings = next, logs = logs) }
@@ -309,7 +320,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun writeExportSnapshot(uri: Uri, asJson: Boolean) {
         val snap = _state.value.snapshot
         if (snap == null) {
-            _state.update { it.copy(errorBanner = "Refresh the dashboard first to load data for export.") }
+            _state.update { it.copy(errorBanner = "Tap Refresh on Home first to load your data.") }
             return
         }
         viewModelScope.launch {
@@ -318,25 +329,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val content = if (asJson) ExportManager.snapshotToJson(snap) else ExportManager.snapshotToCsv(snap)
                     getApplication<Application>().contentResolver.openOutputStream(uri)?.use { out ->
                         out.write(content.toByteArray(StandardCharsets.UTF_8))
-                    } ?: error("Unable to write to the selected file.")
+                    } ?: error("Could not save the file.")
                 }
             }
             writeResult.onSuccess {
                 val logs = store.appendLog(
-                    title = "Export saved",
-                    detail = "Saved ${snap.range.label} Health Connect summary as ${if (asJson) "JSON" else "CSV"}.",
+                    title = "Backup saved",
+                    detail = "Saved ${snap.range.label} summary as ${if (asJson) "JSON" else "CSV"}.",
                     level = LogLevel.SUCCESS
                 )
-                _state.update { it.copy(logs = logs, infoBanner = "Backup exported successfully.") }
+                _state.update { it.copy(logs = logs, infoBanner = "Backup saved!") }
             }.onFailure { err ->
-                _state.update { it.copy(errorBanner = err.message ?: "Export failed.") }
+                _state.update { it.copy(errorBanner = err.message ?: "Could not save backup.") }
             }
         }
     }
 
     fun clearLogs() {
         store.clearLogs()
-        _state.update { it.copy(logs = emptyList(), infoBanner = "Activity log cleared.") }
+        _state.update { it.copy(logs = emptyList(), infoBanner = "Activity cleared.") }
     }
 
     fun dismissBanners() {

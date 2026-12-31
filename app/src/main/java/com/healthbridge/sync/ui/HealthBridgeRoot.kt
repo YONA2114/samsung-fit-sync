@@ -10,11 +10,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Dashboard
-import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -37,12 +37,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.healthbridge.sync.model.MetricCategory
+import com.healthbridge.sync.model.TimeRange
 
 private enum class AppTab(val label: String, val icon: ImageVector) {
-    DASHBOARD("Dashboard", Icons.Rounded.Dashboard),
-    SETUP("Setup", Icons.Rounded.Checklist),
+    HOME("Home", Icons.Rounded.Home),
+    APPS("Apps", Icons.Rounded.Apps),
     IMPORT("Import", Icons.Rounded.UploadFile),
-    ACTIVITY("Activity", Icons.Rounded.History)
+    MORE("More", Icons.Rounded.Tune)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -54,11 +56,11 @@ fun HealthBridgeRoot(
     onRequestHistoryPermission: () -> Unit,
     onOpenHealthConnectSettings: () -> Unit,
     onOpenHealthConnectStore: () -> Unit,
-    onOpenSamsungHealth: () -> Unit,
-    onOpenGoogleFit: () -> Unit,
-    onSelectRange: (com.healthbridge.sync.model.TimeRange) -> Unit,
+    onOpenApp: (String) -> Unit,
+    onOpenAppInfo: (String) -> Unit,
+    onSelectRange: (TimeRange) -> Unit,
     onPickExportFile: () -> Unit,
-    onToggleCategory: (com.healthbridge.sync.model.MetricCategory) -> Unit,
+    onToggleCategory: (MetricCategory) -> Unit,
     onToggleSkipOverlap: (Boolean) -> Unit,
     onStartImport: () -> Unit,
     onClearImport: () -> Unit,
@@ -80,13 +82,18 @@ fun HealthBridgeRoot(
                     containerColor = MaterialTheme.colorScheme.surface
                 ),
                 title = {
+                    val activeCount = state.snapshot?.detectedApps?.count { it.activeLast7Days } ?: 0
                     Column {
                         Text(
                             text = "HealthBridge",
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                         )
                         Text(
-                            text = "Samsung Health  ↔  Health Connect  ↔  Google Fit",
+                            text = if (activeCount > 0) {
+                                "$activeCount app(s) syncing via Health Connect"
+                            } else {
+                                "Connect all your health apps in one place"
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -96,7 +103,7 @@ fun HealthBridgeRoot(
                     IconButton(onClick = onRefresh, enabled = !state.isRefreshing) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Refresh sync status"
+                            contentDescription = "Refresh"
                         )
                     }
                 }
@@ -134,7 +141,7 @@ fun HealthBridgeRoot(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -153,25 +160,27 @@ fun HealthBridgeRoot(
 
             Box(modifier = Modifier.fillMaxSize()) {
                 when (currentTab) {
-                    AppTab.DASHBOARD -> DashboardScreen(
+                    AppTab.HOME -> DashboardScreen(
                         state = state,
                         onSelectRange = onSelectRange,
                         onRefresh = onRefresh,
                         onRequestPermissions = onRequestPermissions,
                         onOpenHealthConnectSettings = onOpenHealthConnectSettings,
                         onOpenHealthConnectStore = onOpenHealthConnectStore,
-                        onGoToSetup = { selectedIndex = AppTab.SETUP.ordinal },
+                        onOpenApp = onOpenApp,
+                        onOpenAppInfo = onOpenAppInfo,
+                        onGoToApps = { selectedIndex = AppTab.APPS.ordinal },
                         onGoToImport = { selectedIndex = AppTab.IMPORT.ordinal }
                     )
 
-                    AppTab.SETUP -> SetupScreen(
+                    AppTab.APPS -> SetupScreen(
                         state = state,
                         onRequestPermissions = onRequestPermissions,
                         onRequestHistoryPermission = onRequestHistoryPermission,
                         onOpenHealthConnectSettings = onOpenHealthConnectSettings,
                         onOpenHealthConnectStore = onOpenHealthConnectStore,
-                        onOpenSamsungHealth = onOpenSamsungHealth,
-                        onOpenGoogleFit = onOpenGoogleFit
+                        onOpenApp = onOpenApp,
+                        onOpenAppInfo = onOpenAppInfo
                     )
 
                     AppTab.IMPORT -> ImportScreen(
@@ -184,7 +193,7 @@ fun HealthBridgeRoot(
                         onRequestPermissions = onRequestPermissions
                     )
 
-                    AppTab.ACTIVITY -> LogsScreen(
+                    AppTab.MORE -> LogsScreen(
                         state = state,
                         onToggleMonitoring = onToggleMonitoring,
                         onSelectMonitorInterval = onSelectMonitorInterval,
