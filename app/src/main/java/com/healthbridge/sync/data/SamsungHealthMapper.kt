@@ -289,7 +289,7 @@ object SamsungHealthMapper {
         5001 -> ExerciseSessionRecord.EXERCISE_TYPE_BADMINTON
         5005 -> ExerciseSessionRecord.EXERCISE_TYPE_TENNIS
         6001 -> ExerciseSessionRecord.EXERCISE_TYPE_BASKETBALL
-        6002 -> ExerciseSessionRecord.EXERCISE_TYPE_FOOTBALL_SOCCER
+        6002 -> ExerciseSessionRecord.EXERCISE_TYPE_SOCCER
         else -> ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT
     }
 
@@ -312,7 +312,7 @@ object SamsungHealthMapper {
         ExerciseSessionRecord.EXERCISE_TYPE_BADMINTON -> "Badminton"
         ExerciseSessionRecord.EXERCISE_TYPE_TENNIS -> "Tennis"
         ExerciseSessionRecord.EXERCISE_TYPE_BASKETBALL -> "Basketball"
-        ExerciseSessionRecord.EXERCISE_TYPE_FOOTBALL_SOCCER -> "Soccer"
+        ExerciseSessionRecord.EXERCISE_TYPE_SOCCER -> "Soccer"
         else -> "Workout"
     }
 
