@@ -166,6 +166,13 @@ class SamsungHealthParserTest {
         assertNotEquals(idA, idC)
     }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsZipWithTooManyEntries() {
+        val entries = (1..505).associate { "file_$it.txt" to "x" }
+        val zipBytes = createZip(entries)
+        SamsungHealthParser.parseZip(ByteArrayInputStream(zipBytes), "too_many.zip")
+    }
+
     private fun createZip(entries: Map<String, String>): ByteArray {
         val baos = ByteArrayOutputStream()
         ZipOutputStream(baos).use { zip ->

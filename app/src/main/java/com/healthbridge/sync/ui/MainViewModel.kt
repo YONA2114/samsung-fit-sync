@@ -149,7 +149,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                 }.onFailure { err ->
-                    val msg = err.message ?: "Could not read Health Connect right now."
+                    val msg = friendlyError(err, "Could not read Health Connect right now.")
                     val updatedLogs = store.appendLog("Read failed", msg, LogLevel.ERROR)
                     _state.update {
                         it.copy(isRefreshing = false, errorBanner = msg, logs = updatedLogs)
@@ -223,7 +223,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }.onFailure { err ->
-                val msg = err.message ?: "Could not read that export file."
+                val msg = friendlyError(err, "Could not read that export file.")
                 val logs = store.appendLog("Read failed", "$fileName: $msg", LogLevel.ERROR)
                 _state.update {
                     it.copy(isParsingFile = false, errorBanner = msg, logs = logs)
@@ -291,7 +291,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 refreshAll()
             }.onFailure { err ->
-                val msg = err.message ?: "Import failed."
+                val msg = friendlyError(err, "Import failed. Please try again.")
                 val logs = store.appendLog("Import error", msg, LogLevel.ERROR)
                 _state.update {
                     it.copy(isImporting = false, errorBanner = msg, logs = logs)
@@ -374,7 +374,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 _state.update { it.copy(logs = logs, infoBanner = "Backup saved!") }
             }.onFailure { err ->
-                _state.update { it.copy(errorBanner = err.message ?: "Could not save backup.") }
+                _state.update { it.copy(errorBanner = friendlyError(err, "Could not save backup.")) }
             }
         }
     }
@@ -386,6 +386,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissBanners() {
         _state.update { it.copy(errorBanner = null, infoBanner = null) }
+    }
+
+    private fun friendlyError(err: Throwable, fallback: String): String = when (err) {
+        is SecurityException -> "Please allow Health Connect permissions first."
+        is IllegalArgumentException -> err.message?.takeIf { it.length <= 120 && !it.contains('.') } ?: fallback
+        else -> fallback
     }
 
     private fun resolveDisplayName(uri: Uri): String? = runCatching {

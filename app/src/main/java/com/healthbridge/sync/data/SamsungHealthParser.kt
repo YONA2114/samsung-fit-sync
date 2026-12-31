@@ -9,9 +9,8 @@ import com.healthbridge.sync.model.ParsedSleepStage
 import com.healthbridge.sync.model.ParsedSpo2
 import com.healthbridge.sync.model.ParsedStepDay
 import com.healthbridge.sync.model.ParsedWeight
-import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.InputStream
-import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.time.Instant
@@ -47,20 +46,45 @@ object SamsungHealthParser {
     const val SAMSUNG_STAGE_DEEP = 40003
     const val SAMSUNG_STAGE_REM = 40004
 
+    private const val MAX_ZIP_ENTRIES = 500
+    private const val MAX_ENTRY_BYTES = 50L * 1024L * 1024L // 50 MB per CSV entry
+    private const val MAX_TOTAL_BYTES = 150L * 1024L * 1024L // 150 MB total uncompressed
+
     fun parseZip(inputStream: InputStream, sourceLabel: String): ParsedExportData {
         val csvEntries = linkedMapOf<String, String>()
+        var entryCount = 0
+        var totalBytesRead = 0L
         ZipInputStream(inputStream).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
+                entryCount++
+                require(entryCount <= MAX_ZIP_ENTRIES) { "Archive contains too many files (limit: $MAX_ZIP_ENTRIES)." }
                 val name = entry.name
                 if (!entry.isDirectory && name.endsWith(".csv", ignoreCase = true) && isSupportedFile(name)) {
-                    val text = BufferedReader(InputStreamReader(zip, StandardCharsets.UTF_8)).readText()
-                    csvEntries[name.substringAfterLast('/')] = text
+                    val safeName = name.substringAfterLast('/').substringAfterLast('\\')
+                    val text = readBoundedUtf8(zip, MAX_ENTRY_BYTES, MAX_TOTAL_BYTES - totalBytesRead)
+                    totalBytesRead += text.toByteArray(StandardCharsets.UTF_8).size
+                    csvEntries[safeName] = text
                 }
                 zip.closeEntry()
             }
         }
         return parseCsvMap(csvEntries, sourceLabel)
+    }
+
+    private fun readBoundedUtf8(input: InputStream, entryLimit: Long, remainingTotalLimit: Long): String {
+        val effectiveLimit = minOf(entryLimit, remainingTotalLimit).coerceAtLeast(0L)
+        val buffer = ByteArray(8192)
+        val out = ByteArrayOutputStream()
+        var total = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read == -1) break
+            total += read
+            require(total <= effectiveLimit) { "Export file is too large to process safely." }
+            out.write(buffer, 0, read)
+        }
+        return out.toString(StandardCharsets.UTF_8.name())
     }
 
     fun parseSingleCsv(fileName: String, content: String): ParsedExportData =

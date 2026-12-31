@@ -403,7 +403,12 @@ class HealthConnectManager(private val context: Context) {
                 inserted += batch.size
             }.onFailure { err ->
                 failedBatches++
-                details += "Batch ${index + 1} failed: ${err.message ?: err.javaClass.simpleName}"
+                val safeReason = when (err) {
+                    is SecurityException -> "Health Connect permission required."
+                    is IllegalArgumentException -> "One or more rows had invalid values."
+                    else -> "Temporary write error. Try again."
+                }
+                details += "Batch ${index + 1} skipped: $safeReason"
             }
         }
 
